@@ -2,9 +2,8 @@
 
     python scripts/text_robots.py <geometry-dir>
 
-<geometry-dir> is the output of export_geometry.mjs. Writes the trotting Go2 as
-assets/go2-text.svg and prints the mobile manipulator for the README's
-code block. Every character is the mean Lambert shade of a depth-buffered render
+<geometry-dir> is the output of export_geometry.mjs. Writes the trotting Go2
+and the turning mobile manipulator to assets/. Every character is the mean Lambert shade of a depth-buffered render
 over that character's cell; parts at different depths are separated by a blank.
 """
 
@@ -12,20 +11,23 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path
 
-import numpy as np
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # the pool already uses every core
+import numpy as np  # noqa: E402
 
 from drawing import INK, PAPER
 from lib import esc, svg, write
 
-RAMP = ".:-=+*#%@"
+RAMP = ".-:;~!=+/lt1ZXdO8Q$W@"  # by measured ink coverage in JetBrains Mono
 LIGHT = np.array([-0.417, 0.695, 0.586])
-SX = 5  # depth-buffer samples across one character
+SX = 3  # depth-buffer samples across one character
 
-FRAMES, CYCLE = 16, 0.96  # one trot cycle, seconds
+TROT_FRAMES, TROT_CYCLE = 16, 0.96  # one trot cycle, seconds
+TURN_FRAMES, TURN_CYCLE = 48, 7.2  # one full turn, seconds
 STRIDE, LIFT, FOOT_Y = 0.05, 0.055, 0.0034  # metres; FOOT_Y is the foot centre at the zero pose
 GAIT = {"FL": 0.0, "RR": 0.0, "FR": 0.5, "RL": 0.5}
 
@@ -103,7 +105,9 @@ def tone(tris, box, cols: int, aspect: float, gap: float):
     shade = np.clip((n * np.where(n[:, 2:] < 0, -1, 1)) @ LIGHT, 0, 1)
     depth, lit = np.full((rows * step, w), -np.inf), np.zeros((rows * step, w))
     X, Y, Z = (tris[:, :, 0] - x0) * s, (y1 - tris[:, :, 1]) * s, tris[:, :, 2]
-    for x, y, z, c in zip(X, Y, Z, shade):
+    # Most mesh triangles are smaller than one sample and cover none; drop them before the loop.
+    hits = (np.ceil(X.min(1)) <= X.max(1)) & (np.ceil(Y.min(1)) <= Y.max(1))
+    for x, y, z, c in zip(X[hits], Y[hits], Z[hits], shade[hits]):
         area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
         if abs(area) < 1e-9:
             continue
@@ -133,9 +137,9 @@ def lines(v, lo: float, hi: float, invert: bool = False) -> list[str]:
     return ["".join(" " if np.isnan(q) else RAMP[min(len(RAMP) - 1, int(q * len(RAMP)))] for q in row).rstrip() for row in v]
 
 
-def go2_svg(frames) -> None:
+def animate(name: str, frames, cycle: float, title: str) -> None:
     """All frames stacked; CSS shows one at a time. Ink on paper, so shadow is the dense end of the ramp."""
-    size, adv, lead, pad = 12, 7.2, 14.4, 24
+    size, adv, lead, pad = 12, 7.2, 14.4, 40
     lo, hi = np.nanpercentile(np.stack(frames), [3, 97])
     body = []
     for k, frame in enumerate(frames):
@@ -144,33 +148,33 @@ def go2_svg(frames) -> None:
             for i, r in enumerate(lines(frame, lo, hi, invert=True))
             if r
         ]
-        body.append(f'<g class="m f" style="animation-delay:{k * CYCLE / FRAMES:.2f}s">{"".join(rows)}</g>')
+        body.append(f'<g class="m f" style="animation-delay:{k * cycle / len(frames):.3f}s">{"".join(rows)}</g>')
     css = (
-        f".f{{font-size:{size}px;fill:{INK};visibility:hidden;animation:f {CYCLE}s step-end infinite}}"
+        f".f{{font-size:{size}px;fill:{INK};visibility:hidden;animation:f {cycle}s step-end infinite}}"
         ".f text{white-space:pre}"
-        f"@keyframes f{{0%{{visibility:visible}}{100 / FRAMES:.2f}%{{visibility:hidden}}}}"
+        f"@keyframes f{{0%{{visibility:visible}}{100 / len(frames):.3f}%{{visibility:hidden}}}}"
         "@media (prefers-reduced-motion:reduce){.f{animation:none}.f:first-of-type{visibility:visible}}"
     )
     r, c = frames[0].shape
     w, h = round(c * adv + 2 * pad), round(r * lead + 2 * pad)
-    body.insert(0, f'<rect width="{w}" height="{h}" rx="6" fill="{PAPER}"/>')
-    write("go2-text.svg", svg(w, h, "".join(body), css, "Unitree Go2 trotting, drawn in text characters"))
+    body.insert(0, f'<rect width="{w}" height="{h}" rx="12" fill="{PAPER}"/>')
+    write(name, svg(w, h, "".join(body), css, title))
+
+
+def bounds(views):
+    p = np.concatenate([v.reshape(-1, 3) for v in views])
+    return p[:, 0].min(), p[:, 0].max(), p[:, 1].min(), p[:, 1].max()
 
 
 def main(src: Path) -> None:
-    meshes, joints = load(src, "go2")
-    poses = [rotate_view(trot(meshes, joints, (k + 0.5) / FRAMES), -0.45, 0.2) for k in range(FRAMES)]
-    pts = np.concatenate([p.reshape(-1, 3) for p in poses])
-    box = (pts[:, 0].min(), pts[:, 0].max(), pts[:, 1].min(), pts[:, 1].max())
-    with Pool(8) as pool:
-        frames = pool.starmap(tone, [(p, box, 64, 0.5, 0.09) for p in poses])
-    go2_svg(frames)
-
-    tris = rotate_view(survey(*load(src, "links")), -0.6, 0.22)
-    p = tris.reshape(-1, 3)
-    # GitHub sets code at 0.85em with a 1.45 line height, so a cell is 0.414 as wide as it is tall.
-    v = tone(tris, (p[:, 0].min(), p[:, 0].max(), p[:, 1].min(), p[:, 1].max()), 38, 0.414, 0.2)
-    print("\n".join(lines(v, *np.nanpercentile(v, [3, 97]))))
+    go2, arm = load(src, "go2"), survey(*load(src, "links"))
+    trots = [rotate_view(trot(*go2, (k + 0.5) / TROT_FRAMES), -0.45, 0.2) for k in range(TROT_FRAMES)]
+    turns = [rotate_view(arm, -0.6 + math.tau * k / TURN_FRAMES, 0.22) for k in range(TURN_FRAMES)]
+    jobs = [(v, bounds(trots), 128, 0.5, 0.06) for v in trots] + [(v, bounds(turns), 112, 0.5, 0.1) for v in turns]
+    with Pool(12) as pool:
+        frames = pool.starmap(tone, jobs, chunksize=1)
+    animate("go2-text.svg", frames[:TROT_FRAMES], TROT_CYCLE, "Unitree Go2 trotting, drawn in text characters")
+    animate("manipulator-text.svg", frames[TROT_FRAMES:], TURN_CYCLE, "Mobile manipulator turning, drawn in text characters")
 
 
 if __name__ == "__main__":

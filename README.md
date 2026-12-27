@@ -48,25 +48,7 @@ Bugs I traced to the root cause, written up:
 - [A gantry that missed its deadlines](https://www.pranavkolekar.is-a.dev/work/gantry-goal-timing): setpoints overran the control period until step timing moved into the microcontroller.
 - [Phantom floor collisions in Nav2](https://www.pranavkolekar.is-a.dev/work/nav2-false-collisions): max-range LiDAR rays registered as floor hits; fixed upstream.
 
-```text
-           @@@@@%      #%@@%%-
-           %%#%*==--:....=++=:.
-           #*-.....        --:.
-          %%*.              ::.
-          @#-.
-         @%+.
-       @@@%%%%-
-      *#%%##*-.
-        .:**+:.         #@@@
-        @@#*+-:%@@@@@@@@@@@@@@@@@%@
-@@@@@@@@%%@%#**##%@%%%#######*#***+++-
-*###%@@@@@@%#*****+++++====--:::.:....
-####*****##*=:...............::---=+=-
-**%%%%%%%##+:.::--=------------:::...
- #:*****==##==:::..............::.
-  .:-++=..*-::.:: +:........  ....
-          :...        .
-```
+<img src="assets/manipulator-text.svg" width="620" alt="Mobile manipulator, a Doosan A0509 arm on a MiR100 base, turning on the spot, drawn in text characters." />
 
 ### Experience
 
@@ -81,6 +63,6 @@ I was invited to test [Physicl Studio](https://lnkd.in/p/dYypffRC) during its cl
 
 **Stack:** Python, C/C++, ROS 2, Nav2, Isaac Sim, OpenUSD. Also ros2_control, Autoware, LeRobot, Gazebo, OpenCV, Docker, CUDA.
 
-<img src="assets/go2-text.svg" width="480" alt="Unitree Go2 quadruped trotting, drawn in text characters." />
+<img src="assets/go2-text.svg" width="100%" alt="Unitree Go2 quadruped trotting, drawn in text characters." />
 
 <sub>The drawings and the text robots are generated from each robot's meshes by the scripts in <a href="scripts">scripts/</a>, and hold still if your system asks for reduced motion. Model credits and licences in <a href="CREDITS.md">CREDITS.md</a>.</sub>
