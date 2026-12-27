@@ -9,6 +9,10 @@ Robotics software engineer at **Neural Foundry** in Hyderabad. I build digital t
 - Building a firmware-in-the-loop digital twin: an Isaac Sim extension that runs real device firmware for an 8-device lab-automation cell, in the cloud.
 - Training a Doosan A0509 in Isaac Lab, one gated phase at a time ([Isaaclab](https://github.com/pranavk-2003/Isaaclab)).
 
+### Activity
+
+<img src="assets/stats.svg" width="100%" alt="Activity record for the last 52 weeks: contribution calendar, weekly contributions plot, contribution and pull request counts, streaks and languages. Regenerated daily." />
+
 ### Results
 
 | Result | What it was |
